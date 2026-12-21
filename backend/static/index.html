@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#111d1e">
+<title>Orbit: ask your documents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #111d1e;
+  --bg-deep: #0b1415;
+  --ink: #ece6d6;
+  --ink-2: #b9c1ba;
+  --ink-3: #8f9b94;
+  --line: rgba(236, 230, 214, .15);
+  --line-2: rgba(236, 230, 214, .08);
+  --panel: rgba(15, 26, 27, .8);
+  --brass: #c9a45c;
+  --brass-hi: #d8b872;
+  --brass-ink: #1b1710;
+  --warn: #e3a3a0;
+  --serif: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 38%, #17292b 0%, var(--bg) 45%, var(--bg-deep) 100%);
+}
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { opacity: .45; cursor: default; }
+
+#scene { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; }
+
+/* ---------- shared ---------- */
+.wordmark {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-family: var(--serif); font-weight: 600; letter-spacing: -.01em; font-size: 26px; line-height: 1;
+}
+.wordmark svg { width: 1em; height: 1em; overflow: visible; }
+.wordmark .ring { fill: none; stroke: var(--ink); stroke-width: 1.3; stroke-dasharray: 60; stroke-dashoffset: 60; animation: draw 1.6s .3s ease forwards; }
+.wordmark .moon { fill: var(--brass); opacity: 0; animation: appear .6s 1.5s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes appear { to { opacity: 1; } }
+
+.primary {
+  border: 0; border-radius: 6px; padding: 11px 22px; font-weight: 600;
+  background: var(--brass); color: var(--brass-ink); transition: background .2s;
+}
+.primary:hover:not(:disabled) { background: var(--brass-hi); }
+.quiet {
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; background: transparent;
+  color: var(--ink-2); transition: border-color .2s, color .2s;
+}
+.quiet:hover:not(:disabled) { border-color: rgba(236, 230, 214, .45); color: var(--ink); }
+
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+
+/* ---------- sign in ---------- */
+#auth {
+  position: fixed; z-index: 3; left: clamp(24px, 8vw, 130px); top: 50%; translate: 0 -50%;
+  width: min(520px, calc(100vw - 48px)); padding: 8px 0;
+  animation: appear 1.2s .9s both;
+}
+#auth::before {
+  content: ""; position: absolute; z-index: -1; inset: -60px -120px -60px -140px;
+  background: radial-gradient(closest-side, rgba(11, 20, 21, .85), rgba(11, 20, 21, 0));
+}
+#auth h1 { margin: 34px 0 14px; font-family: var(--serif); font-weight: 500; font-size: clamp(34px, 4.4vw, 50px); line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+#auth h1 em { font-style: italic; color: var(--brass-hi); }
+.lede { margin: 0 0 30px; color: var(--ink-2); font-size: 16px; max-width: 40ch; }
+#auth label { display: block; margin: 14px 0 0; font-size: 13px; color: var(--ink-3); }
+#auth input {
+  width: 100%; padding: 9px 0 10px; background: transparent; border: 0; border-bottom: 1px solid var(--line);
+  color: var(--ink); font: 17px var(--sans); border-radius: 0; transition: border-color .2s;
+}
+#auth input:focus { outline: none; border-bottom-color: var(--brass); }
+#auth input::placeholder { color: rgba(236, 230, 214, .32); }
+#auth-message { min-height: 1.5em; margin: 14px 0 6px; color: var(--warn); font-size: 14px; }
+#auth .row { display: flex; gap: 12px; flex-wrap: wrap; }
+
+/* ---------- app shell ---------- */
+#app {
+  position: fixed; inset: 0; z-index: 3; display: grid; gap: 14px; padding: 16px 20px 18px;
+  grid-template-columns: 280px minmax(0, 1fr) minmax(400px, 560px);
+  grid-template-rows: auto minmax(0, 1fr);
+  pointer-events: none;
+}
+#app > * { pointer-events: auto; }
+.bar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 0; }
+.bar .tools { display: flex; gap: 10px; }
+.lib-toggle { display: none; }
+
+#library {
+  grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  padding: 20px 18px; display: flex; flex-direction: column; gap: 16px;
+}
+.rail-head h2, .chat-head h2 { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 22px; letter-spacing: -.01em; }
+#doc-count { margin: 2px 0 0; color: var(--ink-3); font-size: 13.5px; }
+
+.drop {
+  position: relative; display: block; cursor: pointer; padding: 16px 14px; border-radius: 8px;
+  border: 1px dashed rgba(236, 230, 214, .28); transition: border-color .2s, background .2s;
+}
+.drop:hover, .drop.over, .drop:focus-within { border-color: var(--brass); background: rgba(201, 164, 92, .06); }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.drop strong { display: block; font-weight: 600; }
+.drop span { display: block; margin-top: 3px; color: var(--ink-3); font-size: 13px; line-height: 1.45; }
+
+#upload { display: grid; gap: 7px; }
+#upload-name { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.progress { height: 2px; overflow: hidden; background: var(--line-2); }
+.progress::after {
+  content: ""; display: block; height: 100%; width: 35%; background: var(--brass);
+  animation: slide 1.2s ease-in-out infinite;
+}
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+
+#docs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.doc { display: flex; align-items: center; gap: 11px; padding: 10px 6px; border-top: 1px solid var(--line-2); transition: background .15s; }
+.doc:last-child { border-bottom: 1px solid var(--line-2); }
+.doc:hover { background: rgba(236, 230, 214, .04); }
+.doc .mark { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+.doc .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc .del { flex: none; border: 0; background: transparent; color: var(--ink-3); border-radius: 4px; padding: 2px 6px; font-size: 13px; opacity: 0; transition: opacity .15s; }
+.doc:hover .del, .doc:focus-within .del, .doc .del.armed { opacity: 1; }
+@media (hover: none) { .doc .del { opacity: 1; } }
+.doc .del:hover { color: var(--ink); }
+.doc .del.armed { color: var(--brass-ink); background: var(--warn); font-weight: 600; }
+
+#chat { grid-column: 3; grid-row: 2; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.chat-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 26px 12px; }
+.chat-head .quiet { padding: 6px 12px; font-size: 14px; }
+#messages { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 26px 20px; scroll-behavior: smooth; }
+
+#empty { margin: 9vh auto 0; max-width: 340px; text-align: left; }
+#empty svg { width: 64px; height: 64px; margin-bottom: 14px; overflow: visible; }
+#empty .e1 { transform-origin: 32px 32px; animation: spin 60s linear infinite; }
+#empty .e2 { transform-origin: 32px 32px; animation: spin 90s linear infinite reverse; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#empty h3 { margin: 0 0 6px; font-family: var(--serif); font-weight: 500; font-size: 26px; letter-spacing: -.01em; }
+#empty p { margin: 0 0 18px; color: var(--ink-2); }
+.ideas { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ideas button {
+  background: none; border: 0; padding: 4px 0; color: var(--ink); text-align: left;
+  text-decoration: underline; text-decoration-color: rgba(201, 164, 92, .55); text-underline-offset: 4px;
+}
+.ideas button:hover { text-decoration-color: var(--brass-hi); color: var(--brass-hi); }
+
+.turn { padding: 22px 0 6px; border-top: 1px solid var(--line-2); }
+.turn:first-of-type { border-top: 0; padding-top: 8px; }
+.q { margin: 0 0 12px; font-family: var(--serif); font-weight: 500; font-size: 21px; line-height: 1.3; letter-spacing: -.005em; overflow-wrap: anywhere; }
+.a { font-family: var(--serif); font-size: 17px; line-height: 1.64; color: #e6dfcd; white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn.error .a { color: var(--warn); font-family: var(--sans); font-size: 15px; }
+
+.thinking { display: flex; flex-direction: column; gap: 9px; font-family: var(--sans); color: var(--ink-3); font-size: 14px; white-space: normal; }
+.thinking .trace { width: 150px; height: 1px; background: var(--line); position: relative; overflow: hidden; }
+.thinking .trace::after {
+  content: ""; position: absolute; inset: 0; width: 45%;
+  background: linear-gradient(90deg, transparent, var(--brass), transparent);
+  animation: slide 1.5s ease-in-out infinite;
+}
+
+.w { opacity: 0; animation: fade .55s ease forwards; }
+@keyframes fade { to { opacity: 1; } }
+
+.cite {
+  margin: 0 1px; padding: 0 2px; border: 0; background: none; vertical-align: super;
+  font: 600 .74em var(--sans); color: var(--brass); opacity: 0; animation: fade .55s ease forwards;
+  border-bottom: 1px solid rgba(201, 164, 92, .4);
+}
+.cite:hover { color: var(--brass-hi); border-bottom-color: var(--brass-hi); }
+
+.notes { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line-2); font-family: var(--sans); white-space: normal; animation: fade .6s ease both; }
+.notes-title { margin: 0 0 4px; font-size: 13px; color: var(--ink-3); }
+.note { border-bottom: 1px solid var(--line-2); }
+.note-head { display: flex; align-items: baseline; gap: 11px; width: 100%; padding: 9px 0; border: 0; background: none; text-align: left; font-size: 14.5px; }
+.note-head .num { flex: none; width: 1.1em; color: var(--brass); font-weight: 600; }
+.note-head .file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-head .page { flex: none; color: var(--ink-3); font-size: 13px; }
+.note-head:hover .file { color: var(--brass-hi); }
+.note-text {
+  margin: 0 0 12px 22px; padding-left: 13px; border-left: 2px solid var(--c);
+  font-family: var(--serif); font-style: italic; font-size: 15px; line-height: 1.6; color: var(--ink-2);
+}
+.note.flash { animation: flash 1.3s ease; }
+@keyframes flash { 0% { background: rgba(201, 164, 92, .16); } 100% { background: transparent; } }
+
+.composer { display: flex; gap: 10px; align-items: flex-end; padding: 12px 20px 6px; border-top: 1px solid var(--line-2); }
+#question {
+  flex: 1; resize: none; max-height: 140px; padding: 11px 14px; border-radius: 8px;
+  background: rgba(236, 230, 214, .06); border: 1px solid var(--line); color: var(--ink);
+  font: 16px var(--sans); line-height: 1.4; transition: border-color .2s;
+}
+#question:focus { outline: none; border-color: var(--brass); }
+#question::placeholder { color: rgba(236, 230, 214, .35); }
+#send {
+  flex: none; width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: var(--brass); color: var(--brass-ink); transition: background .2s;
+}
+#send:hover:not(:disabled) { background: var(--brass-hi); }
+.fineprint { margin: 0; padding: 4px 22px 12px; font-size: 12.5px; color: var(--ink-3); }
+
+#toasts { position: fixed; z-index: 20; left: 50%; bottom: 22px; transform: translateX(-50%); display: grid; gap: 8px; width: min(440px, calc(100vw - 28px)); }
+.toast { padding: 10px 14px; border-radius: 8px; background: #172627; border: 1px solid var(--line); font-size: 14px; animation: fade .3s both; transition: opacity .5s; }
+.toast.error { border-left: 3px solid var(--warn); }
+.toast.warn { border-left: 3px solid var(--brass); }
+.toast.out { opacity: 0; }
+
+#drop-overlay {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; text-align: center;
+  background: rgba(11, 20, 21, .82); font-family: var(--serif); font-size: clamp(24px, 3.6vw, 36px); font-weight: 500;
+}
+#drop-overlay::before { content: ""; position: absolute; inset: 22px; border: 1px dashed rgba(201, 164, 92, .6); border-radius: 14px; }
+#scrim { display: none; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 999px) {
+  #app { grid-template-columns: 1fr; padding: 10px; gap: 10px; }
+  #chat { grid-column: 1; background: rgba(12, 22, 23, .88); }
+  .lib-toggle { display: inline-block; }
+  #library {
+    position: fixed; z-index: 6; left: 10px; top: 58px; bottom: 10px; width: min(340px, calc(100vw - 20px));
+    background: rgba(12, 22, 23, .97); transform: translateX(-120%); transition: transform .3s ease;
+  }
+  body.lib-open #library { transform: none; }
+  body.lib-open #scrim { display: block; position: fixed; inset: 0; z-index: 5; background: rgba(0, 0, 0, .5); }
+  #auth { left: 24px; }
+  #auth::before { inset: -40px -24px; }
+  #messages { padding: 4px 18px 16px; }
+  .chat-head { padding: 16px 18px 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<section id="auth" aria-labelledby="auth-title">
+  <div class="wordmark" id="auth-title">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="9.5"/><circle class="moon" cx="19.4" cy="6.4" r="2.4"/></svg>
+    Orbit
+  </div>
+  <h1>Ask your documents. <em>Get the page it came from.</em></h1>
+  <p class="lede">Upload PDF, Word or text files and ask questions in plain language. Every answer comes with numbered sources you can open and check.</p>
+  <form id="auth-form" novalidate>
+    <label for="username">Username</label>
+    <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="At least 8 characters">
+    <p id="auth-message" role="alert"></p>
+    <div class="row">
+      <button type="submit" id="login-btn" class="primary">Sign in</button>
+      <button type="button" id="signup-btn" class="quiet">Create an account</button>
+    </div>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header class="bar">
+    <div class="wordmark">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle class="ring" cx="12" cy="12" r="9.5"/><circle class="moon" cx="19.4" cy="6.4" r="2.4"/></svg>
+      Orbit
+    </div>
+    <div class="tools">
+      <button id="lib-toggle" class="quiet lib-toggle" type="button" aria-controls="library">Library</button>
+      <button id="logout" class="quiet" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <aside id="library" class="panel" aria-label="Your documents">
+    <div class="rail-head">
+      <h2>Library</h2>
+      <p id="doc-count"></p>
+    </div>
+    <label class="drop" id="dropzone">
+      <input type="file" id="file" accept=".pdf,.docx,.txt" multiple>
+      <strong>Add documents</strong>
+      <span>PDF, Word or text, up to 10 MB each. You can also drop files anywhere on the page.</span>
+    </label>
+    <div id="upload" hidden>
+      <div id="upload-name"></div>
+      <div class="progress" role="progressbar" aria-label="Uploading"></div>
+    </div>
+    <ul id="docs"></ul>
+  </aside>
+
+  <main id="chat" class="panel" aria-label="Conversation">
+    <div class="chat-head">
+      <h2>Conversation</h2>
+      <button id="new-chat" class="quiet" type="button">New conversation</button>
+    </div>
+    <div id="messages" role="log" aria-live="polite">
+      <div id="empty">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="3.2" fill="#ece6d6"/>
+          <g class="e1"><ellipse cx="32" cy="32" rx="26" ry="10" fill="none" stroke="rgba(236,230,214,.45)" stroke-width="1"/><circle cx="58" cy="32" r="2.2" fill="#c9a45c"/></g>
+          <g class="e2"><ellipse cx="32" cy="32" rx="14" ry="26" fill="none" stroke="rgba(236,230,214,.25)" stroke-width="1"/></g>
+        </svg>
+        <h3>Ask your documents</h3>
+        <p id="empty-hint">Add a document to the library to begin.</p>
+        <ul class="ideas" id="ideas"></ul>
+      </div>
+    </div>
+    <div class="composer">
+      <textarea id="question" rows="1" placeholder="Ask a question" aria-label="Your question"></textarea>
+      <button id="send" type="button" aria-label="Send question">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+      </button>
+    </div>
+    <p class="fineprint">Answers are drawn only from your uploaded documents.</p>
+  </main>
+</div>
+
+<div id="scrim"></div>
+<div id="drop-overlay" hidden>Drop files to add them to your library</div>
+<div id="toasts" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MAX_BYTES = 10 * 1024 * 1024;
+const DOC_COLORS = ["#7fb3a5", "#c9a45c", "#9aa8d6", "#c98f8f", "#a3c28a", "#b59ad0", "#d3a07a", "#8cc0cc"];
+
+function colorFor(name) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return DOC_COLORS[h % DOC_COLORS.length];
+}
+function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
+
+/* =====================================================================
+   The field: a small bright point, and one fine ring of dust for each
+   document. Rings brighten and send thin lines to the centre when an
+   answer uses them.
+   ===================================================================== */
+const Field = (() => {
+  let ready = false;
+  let renderer, scene, camera, core, halo, dust, dotTex, circleCache;
+  const rings = new Map();
+  const beams = [];
+  const sweeps = [];
+  const mouse = { x: 0, y: 0 };
+  const motion = reduceMotion ? 0.25 : 1;
+  let thinking = false, sweepClock = 0, intro = 0, last = 0, raf = 0, counter = 0;
+  let shiftTarget = 0, shiftNow = 0, viewW = 1, viewH = 1;
+
+  function dotTexture() {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, "rgba(255,255,255,1)");
+    grad.addColorStop(0.45, "rgba(255,255,255,0.85)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }
+
+  function circlePoints(segments) {
+    const pts = [];
+    for (let i = 0; i < segments; i++) {
+      const a = (i / segments) * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+    }
+    return pts;
+  }
+
+  function circleLine(radius, color, opacity) {
+    const geo = new THREE.BufferGeometry().setFromPoints(circleCache.map((p) => p.clone().multiplyScalar(radius)));
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+    return new THREE.LineLoop(geo, mat);
+  }
+
+  function buildDust() {
+    const n = window.innerWidth < 700 ? 450 : 900;
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const r = 32 + Math.random() * 60;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      pos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th);
+      pos[i * 3 + 2] = r * Math.cos(ph);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    dust = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: 0.5, map: dotTex, color: 0xece6d6, transparent: true, opacity: 0.38,
+      depthWrite: false, sizeAttenuation: true,
+    }));
+    scene.add(dust);
+  }
+
+  function buildCore() {
+    core = new THREE.Group();
+    core.add(new THREE.Mesh(new THREE.SphereGeometry(0.34, 32, 32), new THREE.MeshBasicMaterial({ color: 0xece6d6 })));
+    halo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: dotTex, color: 0xece6d6, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    halo.scale.set(3, 3, 1);
+    core.add(halo);
+    core.add(circleLine(0.95, 0xc9a45c, 0.4));
+    for (const radius of [2.9, 4.1, 5.6]) {
+      const guide = circleLine(radius, 0xece6d6, 0.07);
+      guide.rotation.x = 0.05;
+      scene.add(guide);
+    }
+    const outer = circleLine(1.5, 0xece6d6, 0.18);
+    outer.rotation.x = 0.5;
+    core.add(outer);
+    scene.add(core);
+  }
+
+  function applyView() {
+    if (Math.abs(shiftNow) < 0.05) camera.clearViewOffset();
+    else camera.setViewOffset(viewW, viewH, -shiftNow, 0, viewW, viewH);
+  }
+
+  function resize() {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    renderer.setSize(viewW, viewH, false);
+    camera.aspect = viewW / viewH;
+    camera.updateProjectionMatrix();
+    applyView();
+  }
+
+  function init(canvas) {
+    if (typeof THREE === "undefined") return false;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
+      camera.position.set(0, 5.2, 30);
+      dotTex = dotTexture();
+      circleCache = circlePoints(160);
+      buildDust();
+      buildCore();
+      resize();
+    } catch (err) {
+      console.warn("The 3D background could not start:", err);
+      return false;
+    }
+    window.addEventListener("resize", resize);
+    window.addEventListener("pointermove", (e) => {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = (e.clientY / window.innerHeight) * 2 - 1;
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) cancelAnimationFrame(raf);
+      else start();
+    });
+    ready = true;
+    start();
+    return true;
+  }
+
+  function start() {
+    cancelAnimationFrame(raf);
+    last = performance.now() / 1000;
+    raf = requestAnimationFrame(frame);
+  }
+
+  function addRing(name) {
+    const idx = counter++;
+    const color = new THREE.Color(colorFor(name));
+    const radius = 2.1 + (idx % 6) * 0.52;
+    const width = 0.1 + (idx % 3) * 0.05;
+    const count = 460;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = radius + (Math.random() - 0.5) * width * 2;
+      pos[i * 3] = Math.cos(a) * r;
+      pos[i * 3 + 1] = (Math.random() - 0.5) * 0.22;
+      pos[i * 3 + 2] = Math.sin(a) * r;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 0.11, map: dotTex, color, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true,
+    });
+    const points = new THREE.Points(geo, mat);
+    const pivot = new THREE.Group();
+    pivot.rotation.set(0.22 + (idx % 4) * 0.13 * (idx % 2 ? 1 : -1), idx * 0.7, ((idx % 3) - 1) * 0.1);
+    pivot.add(points);
+    scene.add(pivot);
+    rings.set(name, {
+      name, pivot, points, mat, geo, color, pos,
+      appear: 0, focus: 0, focusTarget: 0, pulse: 0, removing: false,
+      speed: (0.06 / Math.sqrt(radius)) * (idx % 2 ? 1 : -1),
+    });
+  }
+
+  function disposeRing(r) {
+    scene.remove(r.pivot);
+    r.geo.dispose();
+    r.mat.dispose();
+  }
+
+  function syncDocuments(names) {
+    if (!ready) return;
+    const wanted = new Set(names);
+    for (const n of names) {
+      const r = rings.get(n);
+      if (r) r.removing = false;
+      else addRing(n);
+    }
+    for (const [n, r] of rings) if (!wanted.has(n)) r.removing = true;
+  }
+
+  function clear() {
+    if (!ready) return;
+    for (const r of rings.values()) r.removing = true;
+  }
+
+  function focus(name) {
+    for (const r of rings.values()) r.focusTarget = r.name === name ? 1 : 0;
+  }
+
+  function setThinking(on) {
+    thinking = on;
+    sweepClock = 1.2;
+  }
+
+  function spawnSweep() {
+    const line = circleLine(1, 0xece6d6, 0.32);
+    line.rotation.x = 0.3;
+    scene.add(line);
+    sweeps.push({ line, age: 0 });
+  }
+
+  function highlight(names) {
+    if (!ready) return;
+    spawnSweep();
+    for (const name of names) {
+      const r = rings.get(name);
+      if (!r || r.removing) continue;
+      r.pulse = 1;
+      for (let k = 0; k < 3; k++) {
+        if (beams.length > 30) break;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+        const mat = new THREE.LineBasicMaterial({ color: r.color, transparent: true, opacity: 0.85 });
+        const line = new THREE.Line(geo, mat);
+        line.frustumCulled = false;
+        scene.add(line);
+        beams.push({ line, ring: r, point: Math.floor(Math.random() * 300), age: 0 });
+      }
+    }
+  }
+
+  function setShift(px) { shiftTarget = px; }
+
+  const worldPoint = new Float32Array(3);
+
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    const t = now / 1000;
+    const dt = Math.min(0.05, Math.max(0, t - last));
+    last = t;
+
+    intro = Math.min(1, intro + dt / 2.6);
+    const k = easeOutCubic(reduceMotion ? 1 : intro);
+
+    const tx = mouse.x * 1.3 * motion + Math.sin(t * 0.1) * 0.9 * motion;
+    const ty = 5.2 - mouse.y * 0.7 * motion + Math.cos(t * 0.08) * 0.4 * motion;
+    camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 2);
+    camera.position.y += (ty - camera.position.y) * Math.min(1, dt * 2);
+    camera.position.z = 16.5 + (1 - k) * 14;
+    camera.lookAt(0, 0, 0);
+
+    if (Math.abs(shiftTarget - shiftNow) > 0.05) {
+      shiftNow += (shiftTarget - shiftNow) * Math.min(1, dt * 4);
+      applyView();
+    }
+
+    dust.rotation.y += dt * 0.006 * motion;
+    dust.material.opacity = 0.38 * k;
+
+    core.scale.setScalar(0.001 + k * (1 + Math.sin(t * 1.2) * 0.04 + (thinking ? 0.07 : 0)));
+    halo.material.opacity = k * (0.28 + (thinking ? 0.18 : 0) + Math.sin(t * 1.2) * 0.04);
+
+    if (thinking) {
+      sweepClock += dt;
+      if (sweepClock > 1.9) { sweepClock = 0; spawnSweep(); }
+    }
+
+    for (let i = sweeps.length - 1; i >= 0; i--) {
+      const s = sweeps[i];
+      s.age += dt;
+      s.line.scale.setScalar(1 + s.age * 2.2);
+      s.line.material.opacity = Math.max(0, 0.32 * (1 - s.age / 2.6));
+      if (s.age >= 2.6) {
+        scene.remove(s.line);
+        s.line.geometry.dispose();
+        s.line.material.dispose();
+        sweeps.splice(i, 1);
+      }
+    }
+
+    for (const [name, r] of rings) {
+      r.appear = r.removing ? Math.max(0, r.appear - dt / 0.8) : Math.min(1, r.appear + dt / 2.2);
+      const e = easeOutCubic(r.appear);
+      r.points.rotation.y += dt * r.speed * (thinking ? 2.4 : 1) * motion;
+      r.focus += (r.focusTarget - r.focus) * Math.min(1, dt * 8);
+      r.pulse = Math.max(0, r.pulse - dt * 0.3);
+      r.points.scale.setScalar(0.55 + 0.45 * e);
+      r.mat.opacity = k * e * (0.7 + r.focus * 0.3 + r.pulse * 0.3);
+      r.mat.size = 0.11 + r.focus * 0.04 + r.pulse * 0.05;
+      if (r.removing && r.appear <= 0) {
+        disposeRing(r);
+        rings.delete(name);
+      }
+    }
+
+    for (let i = beams.length - 1; i >= 0; i--) {
+      const b = beams[i];
+      b.age += dt;
+      if (b.age > 4.5 || !rings.has(b.ring.name)) {
+        scene.remove(b.line);
+        b.line.geometry.dispose();
+        b.line.material.dispose();
+        beams.splice(i, 1);
+        continue;
+      }
+      const p = b.point * 3;
+      const v = new THREE.Vector3(b.ring.pos[p], b.ring.pos[p + 1], b.ring.pos[p + 2]);
+      b.ring.points.localToWorld(v);
+      const attr = b.line.geometry.attributes.position;
+      attr.setXYZ(0, v.x, v.y, v.z);
+      attr.setXYZ(1, 0, 0, 0);
+      attr.needsUpdate = true;
+      b.line.material.opacity = 0.85 * Math.max(0, 1 - b.age / 4.5);
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  return { init, syncDocuments, clear, focus, highlight, setThinking, setShift, isReady: () => ready };
+})();
+
+/* =====================================================================
+   The app: sign in, library, conversation
+   ===================================================================== */
+let token = localStorage.getItem("token");
+let conversationId = null;
+let docs = [];
+let busy = false;
+
+function toast(text, kind) {
+  const el = document.createElement("div");
+  el.className = "toast " + (kind || "info");
+  el.textContent = text;
+  $("toasts").append(el);
+  setTimeout(() => el.classList.add("out"), 4200);
+  setTimeout(() => el.remove(), 4800);
+}
+
+async function request(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (token) headers.Authorization = "Bearer " + token;
+  let res;
+  try {
+    res = await fetch(path, { ...options, headers });
+  } catch (err) {
+    throw new Error("Cannot reach the server. Check that it is running.");
+  }
+  if (res.status === 401 && token) {
+    logout(true);
+    throw new Error("Your session ended. Please sign in again.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (typeof data.detail === "string") throw new Error(data.detail);
+    if (Array.isArray(data.detail)) throw new Error("Please check the details you entered.");
+    throw new Error(res.status >= 500
+      ? "The server hit an error. Check the server window for details."
+      : "Request failed (" + res.status + ").");
+  }
+  return data;
+}
+
+/* ---------- screens ---------- */
+function updateShift() {
+  if (!Field.isReady()) return;
+  const w = window.innerWidth;
+  if (!$("app").hidden) {
+    if (w < 1000) { Field.setShift(0); return; }
+    const l = $("library").getBoundingClientRect();
+    const c = $("chat").getBoundingClientRect();
+    Field.setShift((l.right + c.left) / 2 - w / 2);
+  } else {
+    Field.setShift(w < 1000 ? 0 : w * 0.2);
+  }
+}
+
+function showScreen() {
+  const loggedIn = !!token;
+  $("auth").hidden = loggedIn;
+  $("app").hidden = !loggedIn;
+  document.body.classList.remove("lib-open");
+  if (loggedIn) loadDocuments();
+  else Field.clear();
+  requestAnimationFrame(updateShift);
+}
+
+function setAuthMessage(text) { $("auth-message").textContent = text; }
+
+function setAuthBusy(on) { $("login-btn").disabled = $("signup-btn").disabled = on; }
+
+async function login() {
+  setAuthMessage("");
+  token = null;
+  setAuthBusy(true);
+  const body = new URLSearchParams({ username: $("username").value, password: $("password").value });
+  try {
+    const data = await request("/login", { method: "POST", body });
+    token = data.access_token;
+    localStorage.setItem("token", token);
+    $("password").value = "";
+    showScreen();
+  } catch (err) {
+    setAuthMessage(err.message);
+  }
+  setAuthBusy(false);
+}
+
+async function signup() {
+  setAuthMessage("");
+  token = null;
+  setAuthBusy(true);
+  try {
+    await request("/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: $("username").value, password: $("password").value }),
+    });
+    setAuthBusy(false);
+    await login();
+    return;
+  } catch (err) {
+    setAuthMessage(err.message);
+  }
+  setAuthBusy(false);
+}
+
+function logout(expired) {
+  token = null;
+  conversationId = null;
+  docs = [];
+  localStorage.removeItem("token");
+  resetChat();
+  $("docs").textContent = "";
+  showScreen();
+  if (expired) setAuthMessage("Your session ended. Please sign in again.");
+}
+
+/* ---------- library ---------- */
+function renderDocs() {
+  const list = $("docs");
+  list.textContent = "";
+  $("doc-count").textContent = docs.length === 0 ? "Nothing here yet."
+    : docs.length === 1 ? "1 document" : docs.length + " documents";
+  $("empty-hint").textContent = docs.length === 0
+    ? "Add a document to the library to begin."
+    : "Ask anything about your documents.";
+
+  for (const name of docs) {
+    const li = document.createElement("li");
+    li.className = "doc";
+    li.style.setProperty("--c", colorFor(name));
+    const mark = document.createElement("span");
+    mark.className = "mark";
+    const label = document.createElement("span");
+    label.className = "name";
+    label.textContent = name;
+    label.title = name;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "del";
+    del.textContent = "Remove";
+    del.setAttribute("aria-label", "Remove " + name);
+    let armTimer = 0;
+    del.addEventListener("click", () => {
+      if (del.classList.contains("armed")) {
+        clearTimeout(armTimer);
+        deleteDocument(name);
+        return;
+      }
+      del.classList.add("armed");
+      del.textContent = "Sure?";
+      armTimer = setTimeout(() => {
+        del.classList.remove("armed");
+        del.textContent = "Remove";
+      }, 3000);
+    });
+    li.addEventListener("pointerenter", () => Field.focus(name));
+    li.addEventListener("pointerleave", () => Field.focus(null));
+    li.addEventListener("focusin", () => Field.focus(name));
+    li.addEventListener("focusout", () => Field.focus(null));
+    li.append(mark, label, del);
+    list.append(li);
+  }
+}
+
+async function loadDocuments() {
+  try {
+    docs = await request("/documents");
+    renderDocs();
+    Field.syncDocuments(docs);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function setUploading(on, text) {
+  $("upload").hidden = !on;
+  if (text) $("upload-name").textContent = text;
+}
+
+async function uploadFiles(fileList) {
+  const files = Array.from(fileList);
+  if (files.length === 0) return;
+  for (const file of files) {
+    if (file.size > MAX_BYTES) {
+      toast(file.name + " is larger than 10 MB.", "error");
+      continue;
+    }
+    setUploading(true, "Reading " + file.name + "\u2026");
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const data = await request("/upload", { method: "POST", body: form });
+      if (data.chunks_stored === 0) {
+        toast(file.name + " has no readable text. Scanned PDFs are not supported.", "warn");
+        request("/documents/" + encodeURIComponent(data.filename), { method: "DELETE" }).catch(() => {});
+      } else {
+        toast("Added " + data.filename + " (" + data.chunks_stored + " passages).");
+      }
+    } catch (err) {
+      toast(file.name + ": " + err.message, "error");
+    }
+    await loadDocuments();
+  }
+  setUploading(false);
+  $("file").value = "";
+}
+
+async function deleteDocument(name) {
+  try {
+    await request("/documents/" + encodeURIComponent(name), { method: "DELETE" });
+    toast("Removed " + name + ".");
+    await loadDocuments();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+/* ---------- conversation ---------- */
+const IDEAS = ["Summarize the main ideas", "List the key facts and figures", "What should I read first?"];
+
+function buildIdeas() {
+  const list = $("ideas");
+  for (const text of IDEAS) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.addEventListener("click", () => ask(text));
+    li.append(b);
+    list.append(li);
+  }
+}
+
+function scrollDown() {
+  const m = $("messages");
+  m.scrollTop = m.scrollHeight;
+}
+
+function addTurn(question) {
+  const root = document.createElement("article");
+  root.className = "turn";
+  const q = document.createElement("h3");
+  q.className = "q";
+  q.textContent = question;
+  const body = document.createElement("div");
+  body.className = "a";
+  root.append(q, body);
+  $("messages").append(root);
+  scrollDown();
+  return { root, body };
+}
+
+function resetChat() {
+  conversationId = null;
+  const m = $("messages");
+  for (const el of Array.from(m.children)) if (el.id !== "empty") el.remove();
+  $("empty").hidden = false;
+}
+
+function toggleNote(note, open) {
+  const head = note.querySelector(".note-head");
+  const text = note.querySelector(".note-text");
+  const show = open === undefined ? text.hidden : open;
+  text.hidden = !show;
+  head.setAttribute("aria-expanded", String(show));
+  if (show) Field.highlight([note.dataset.file]);
+}
+
+function pageLabel(source, page) {
+  return /\.pdf$/i.test(source) ? "page " + page : "";
+}
+
+function buildNotes(sources) {
+  const wrap = document.createElement("div");
+  wrap.className = "notes";
+  const title = document.createElement("p");
+  title.className = "notes-title";
+  title.textContent = sources.length === 1 ? "Source" : "Sources";
+  wrap.append(title);
+
+  for (const s of sources) {
+    const note = document.createElement("div");
+    note.className = "note";
+    note.dataset.n = String(s.number);
+    note.dataset.file = s.source;
+    note.style.setProperty("--c", colorFor(s.source));
+
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "note-head";
+    head.setAttribute("aria-expanded", "false");
+    const num = document.createElement("span");
+    num.className = "num";
+    num.textContent = String(s.number);
+    const file = document.createElement("span");
+    file.className = "file";
+    file.textContent = s.source;
+    const page = document.createElement("span");
+    page.className = "page";
+    page.textContent = pageLabel(s.source, s.page);
+    head.append(num, file, page);
+
+    const text = document.createElement("p");
+    text.className = "note-text";
+    text.hidden = true;
+    text.textContent = s.preview;
+
+    head.addEventListener("click", () => toggleNote(note));
+    head.addEventListener("pointerenter", () => Field.focus(s.source));
+    head.addEventListener("pointerleave", () => Field.focus(null));
+    note.append(head, text);
+    wrap.append(note);
+  }
+  return wrap;
+}
+
+function renderAnswer(turn, data) {
+  const bySource = new Map(data.sources.map((s) => [s.number, s]));
+  const wordCount = data.answer.split(/\s+/).filter(Boolean).length;
+  const step = reduceMotion ? 0 : Math.min(26, 2200 / Math.max(wordCount, 1));
+  const frag = document.createDocumentFragment();
+  let i = 0;
+
+  for (const part of data.answer.split(/(\[\d+\])/)) {
+    const m = part.match(/^\[(\d+)\]$/);
+    const src = m ? bySource.get(Number(m[1])) : null;
+    if (src) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "cite";
+      chip.textContent = m[1];
+      chip.style.animationDelay = i * step + "ms";
+      chip.setAttribute("aria-label", "Show source " + m[1]);
+      chip.addEventListener("click", () => {
+        const note = turn.root.querySelector('.note[data-n="' + m[1] + '"]');
+        if (!note) return;
+        toggleNote(note, true);
+        note.classList.remove("flash");
+        void note.offsetWidth;
+        note.classList.add("flash");
+        note.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+      });
+      frag.append(chip);
+      continue;
+    }
+    for (const piece of part.split(/(\s+)/)) {
+      if (!piece) continue;
+      if (/^\s+$/.test(piece)) {
+        frag.append(document.createTextNode(piece));
+      } else {
+        const span = document.createElement("span");
+        span.className = "w";
+        span.textContent = piece;
+        span.style.animationDelay = i++ * step + "ms";
+        frag.append(span);
+      }
+    }
+  }
+
+  turn.body.textContent = "";
+  turn.body.append(frag);
+  if (data.sources.length > 0) {
+    const notes = buildNotes(data.sources);
+    notes.style.animationDelay = Math.min(i * step, 2200) + "ms";
+    turn.body.append(notes);
+  }
+}
+
+function thinkingNode() {
+  const wrap = document.createElement("div");
+  wrap.className = "thinking";
+  const label = document.createElement("span");
+  label.textContent = "Searching your documents\u2026";
+  const trace = document.createElement("span");
+  trace.className = "trace";
+  wrap.append(label, trace);
+  return { wrap, label };
+}
+
+async function ask(text) {
+  const question = (text || "").trim();
+  if (!question || busy) return;
+  busy = true;
+  $("send").disabled = true;
+  $("empty").hidden = true;
+  $("question").value = "";
+  $("question").style.height = "auto";
+
+  const turn = addTurn(question);
+  const think = thinkingNode();
+  turn.body.append(think.wrap);
+
+  const stages = ["Searching your documents\u2026", "Reading the best passages\u2026", "Writing the answer\u2026"];
+  let stage = 0;
+  const timer = setInterval(() => {
+    stage = Math.min(stage + 1, stages.length - 1);
+    think.label.textContent = stages[stage];
+  }, 1800);
+  Field.setThinking(true);
+
+  try {
+    const data = await request("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, conversation_id: conversationId }),
+    });
+    conversationId = data.conversation_id;
+    renderAnswer(turn, data);
+    Field.highlight(Array.from(new Set(data.sources.map((s) => s.source))));
+  } catch (err) {
+    turn.body.textContent = err.message;
+    turn.root.classList.add("error");
+  } finally {
+    clearInterval(timer);
+    Field.setThinking(false);
+    busy = false;
+    $("send").disabled = false;
+    scrollDown();
+  }
+}
+
+/* ---------- events ---------- */
+$("auth-form").addEventListener("submit", (e) => { e.preventDefault(); login(); });
+$("signup-btn").addEventListener("click", signup);
+$("logout").addEventListener("click", () => logout(false));
+$("new-chat").addEventListener("click", resetChat);
+$("send").addEventListener("click", () => ask($("question").value));
+$("file").addEventListener("change", (e) => uploadFiles(e.target.files));
+$("lib-toggle").addEventListener("click", () => document.body.classList.toggle("lib-open"));
+$("scrim").addEventListener("click", () => document.body.classList.remove("lib-open"));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.body.classList.remove("lib-open"); });
+
+$("question").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    ask($("question").value);
+  }
+});
+$("question").addEventListener("input", (e) => {
+  const el = e.target;
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight, 140) + "px";
+});
+
+let dragDepth = 0;
+function hasFiles(e) { return e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files"); }
+window.addEventListener("dragenter", (e) => {
+  if (!token || !hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth++;
+  $("drop-overlay").hidden = false;
+});
+window.addEventListener("dragover", (e) => { if (token && hasFiles(e)) e.preventDefault(); });
+window.addEventListener("dragleave", () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) $("drop-overlay").hidden = true;
+});
+window.addEventListener("drop", (e) => {
+  if (!token || !hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $("drop-overlay").hidden = true;
+  uploadFiles(e.dataTransfer.files);
+});
+
+window.addEventListener("resize", updateShift);
+
+/* ---------- start ---------- */
+buildIdeas();
+if (!Field.init($("scene"))) document.body.classList.add("no3d");
+showScreen();
+</script>
+</body>
+</html>

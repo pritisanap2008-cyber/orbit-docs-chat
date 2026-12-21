@@ -1,0 +1,19 @@
+# secrets
+.env
+*.env
+!.env.example
+
+# python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# local data
+*.db
+backend/uploads/
+backend/chroma_data/
+
+# local helper
+backend/speedtest.py

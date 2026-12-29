@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from app import ratelimit
@@ -28,12 +28,24 @@ NOT_FOUND = "I could not find this in the uploaded documents."
 
 CHAT_LIMIT = int(os.environ.get("CHAT_LIMIT_PER_MIN", "20"))
 UPLOAD_LIMIT = int(os.environ.get("UPLOAD_LIMIT_PER_MIN", "10"))
+GLOBAL_CHAT_LIMIT = int(os.environ.get("GLOBAL_CHAT_LIMIT_PER_MIN", "12"))
+GLOBAL_UPLOAD_LIMIT = int(os.environ.get("GLOBAL_UPLOAD_LIMIT_PER_MIN", "10"))
 
 SMALL_TALK = {
     "hi", "hello", "hey", "thanks", "thank you", "thank you so much", "thanks a lot",
     "ok", "okay", "ok thanks", "okay thanks", "great", "cool", "nice", "awesome",
     "got it", "bye", "goodbye", "good morning", "good evening", "good night",
 }
+
+
+@app.exception_handler(RuntimeError)
+async def service_error(request, exc):
+    print(f"[error] {request.method} {request.url.path}: {exc}", flush=True)
+    if "429" in str(exc):
+        detail = "The free AI service is at its limit right now. Please try again in a few minutes."
+    else:
+        detail = "A service Orbit depends on is not responding. Please try again in a moment."
+    return JSONResponse(status_code=503, content={"detail": detail})
 
 
 @app.middleware("http")
@@ -80,6 +92,7 @@ def health():
 @app.post("/upload")
 def upload(file: UploadFile = File(...), user_id: int = Depends(get_current_user)):
     ratelimit.check(user_id, "upload", UPLOAD_LIMIT, 60)
+    ratelimit.check("all", "upload", GLOBAL_UPLOAD_LIMIT, 60, "Orbit is very busy right now.")
 
     safe_name = Path(file.filename or "").name
     safe_name = re.sub(r'["\\\x00-\x1f]', "_", safe_name)
@@ -143,6 +156,7 @@ def chat(req: ChatRequest, background: BackgroundTasks, user_id: int = Depends(g
         }
 
     ratelimit.check(user_id, "chat", CHAT_LIMIT, 60)
+    ratelimit.check("all", "chat", GLOBAL_CHAT_LIMIT, 60, "Orbit is very busy right now.")
 
     started = time.perf_counter()
     history = get_history(user_id, conversation_id) if req.conversation_id else []

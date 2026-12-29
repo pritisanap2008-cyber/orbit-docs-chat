@@ -62,7 +62,11 @@ The uploaded files themselves are not stored anywhere. Only the extracted passag
 - **Privacy between users.** The user number comes from the signed login token, never from the request. Every database call that touches documents or chats includes it.
 - **Login tokens** are signed with `JWT_SECRET` (HMAC-SHA256) and expire after 24 hours.
 - **Lockout.** Five wrong passwords lock that account for 5 minutes. The side effect is that someone could lock another person out on purpose.
-- **Limits.** Per user, 20 questions and 10 uploads per minute. Questions are capped at 2,000 characters, usernames at 64, passwords at 200. Uploads are capped at 10 MB and 1,500 passages.
+- **Limits per user.** 20 questions and 10 uploads per minute. Questions are capped at 2,000 characters, usernames at 64, passwords at 200. Uploads are capped at 10 MB and 1,500 passages.
+- **Limits per visitor.** At most 5 new accounts per hour and 30 sign-in attempts per 10 minutes from one address. The visitor's address is read from the `x-forwarded-for` header that Render adds.
+- **Overall caps.** Because a visitor can fake that header, there are also caps for the whole site: 40 sign-ups per hour, 300 sign-ins per 10 minutes, 12 questions per minute and 10 uploads per minute. These protect the free Google and Groq limits even when one person uses many accounts. The side effect is that a heavy user can make the site say it is busy for everyone for a short time.
+- **Friendly errors.** If Google, Groq, Zilliz or Supabase fails, the user sees a plain message and the real error is printed only in the server log. A free-limit error (429) gets its own message.
+- **Privacy notice.** The sign-in page says what is stored, who can read it, and that private files should not be uploaded.
 - **Safe queries.** File names are cleaned of quotes and backslashes, and names containing them are never put into a Zilliz filter. Usernames and chat ids are encoded in every Supabase request.
 - **Secrets.** All keys come from environment variables. The Supabase secret key is sent only in the `apikey` header, and is used only on the server.
 - **Page safety.** All text from the server is placed in the page as plain text, so a document containing HTML or script cannot run in a user's browser. The server also sends `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers.
@@ -97,6 +101,8 @@ What was done to keep it fast: the AI model runs with low reasoning effort, web 
 - The keyword boost only reorders the 20 closest passages. A passage that is not among them by meaning is still missed. Full-text search in Zilliz would remove this limit.
 - The document list reads at most about 16,000 passages per user.
 - Rate limits are kept in memory, so they work for one server process. A multi-process deployment needs a shared store.
+- The per-visitor limit trusts a header that can be faked. The overall caps are the real protection.
+- There is no way for a user to delete their own account. The owner does it on request.
 - Answers are not streamed.
 - The interface cannot yet reopen old chats, although they are saved.
 - Login tokens are kept in the browser's local storage. That is simple, but any script injected into the page could read it, which is why the page never inserts server text as HTML.

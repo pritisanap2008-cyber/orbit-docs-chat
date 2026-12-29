@@ -75,16 +75,17 @@ button:disabled { opacity: .45; cursor: default; }
 /* ---------- sign in ---------- */
 #auth {
   position: fixed; z-index: 3; left: clamp(24px, 8vw, 130px); top: 50%; translate: 0 -50%;
-  width: min(520px, calc(100vw - 48px)); padding: 8px 0;
+  width: min(520px, calc(100vw - 48px)); padding: 8px 8px 8px 0;
+  max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-width: thin;
   animation: appear 1.2s .9s both;
 }
-#auth::before {
-  content: ""; position: absolute; z-index: -1; inset: -60px -120px -60px -140px;
-  background: radial-gradient(closest-side, rgba(11, 20, 21, .85), rgba(11, 20, 21, 0));
+#veil {
+  position: fixed; z-index: 2; left: 0; top: 0; bottom: 0; width: min(780px, 100vw); pointer-events: none;
+  background: linear-gradient(90deg, rgba(11, 20, 21, .82) 0%, rgba(11, 20, 21, .6) 60%, rgba(11, 20, 21, 0) 100%);
 }
-#auth h1 { margin: 34px 0 14px; font-family: var(--serif); font-weight: 500; font-size: clamp(34px, 4.4vw, 50px); line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+#auth h1 { margin: 26px 0 12px; font-family: var(--serif); font-weight: 500; font-size: clamp(34px, 4.4vw, 50px); line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
 #auth h1 em { font-style: italic; color: var(--brass-hi); }
-.lede { margin: 0 0 30px; color: var(--ink-2); font-size: 16px; max-width: 40ch; }
+.lede { margin: 0 0 22px; color: var(--ink-2); font-size: 16px; max-width: 40ch; }
 #auth label { display: block; margin: 14px 0 0; font-size: 13px; color: var(--ink-3); }
 #auth input {
   width: 100%; padding: 9px 0 10px; background: transparent; border: 0; border-bottom: 1px solid var(--line);
@@ -94,6 +95,11 @@ button:disabled { opacity: .45; cursor: default; }
 #auth input::placeholder { color: rgba(236, 230, 214, .32); }
 #auth-message { min-height: 1.5em; margin: 14px 0 6px; color: var(--warn); font-size: 14px; }
 #auth .row { display: flex; gap: 12px; flex-wrap: wrap; }
+.privacy-short { margin: 22px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.privacy { margin-top: 8px; font-size: 13.5px; color: var(--ink-3); max-width: 54ch; }
+.privacy summary { cursor: pointer; width: fit-content; color: var(--ink-2); text-decoration: underline; text-decoration-color: rgba(201, 164, 92, .5); text-underline-offset: 4px; }
+.privacy ul { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.5; }
+.privacy a { color: var(--ink-2); }
 
 /* ---------- app shell ---------- */
 #app {
@@ -242,7 +248,6 @@ button:disabled { opacity: .45; cursor: default; }
   body.lib-open #library { transform: none; }
   body.lib-open #scrim { display: block; position: fixed; inset: 0; z-index: 5; background: rgba(0, 0, 0, .5); }
   #auth { left: 24px; }
-  #auth::before { inset: -40px -24px; }
   #messages { padding: 4px 18px 16px; }
   .chat-head { padding: 16px 18px 10px; }
 }
@@ -258,6 +263,8 @@ button:disabled { opacity: .45; cursor: default; }
 <body>
 
 <canvas id="scene" aria-hidden="true"></canvas>
+
+<div id="veil" aria-hidden="true"></div>
 
 <section id="auth" aria-labelledby="auth-title">
   <div class="wordmark" id="auth-title">
@@ -277,6 +284,18 @@ button:disabled { opacity: .45; cursor: default; }
       <button type="button" id="signup-btn" class="quiet">Create an account</button>
     </div>
   </form>
+  <p class="privacy-short">Please don’t upload private or confidential files.</p>
+  <details class="privacy">
+    <summary>How your data is handled</summary>
+    <ul>
+      <li>We store your username and a scrambled password, never the password itself.</li>
+      <li>Document text is cut into small passages and stored so Orbit can search it. The original file is not kept.</li>
+      <li>Your questions and answers are saved as chat history.</li>
+      <li>Passages and questions are sent to Google and Groq, and stored with Zilliz and Supabase, all on free plans. Free plans may let providers use submitted text.</li>
+      <li>The person who runs this app can technically read stored passages and chats.</li>
+      <li>Remove a document in the Library to delete it. To delete your account, contact the owner through the <a href="https://github.com/pritisanap2008-cyber/orbit-docs-chat" target="_blank" rel="noopener">project’s GitHub page</a>.</li>
+    </ul>
+  </details>
 </section>
 
 <div id="app" hidden>
@@ -300,7 +319,7 @@ button:disabled { opacity: .45; cursor: default; }
     <label class="drop" id="dropzone">
       <input type="file" id="file" accept=".pdf,.docx,.txt" multiple>
       <strong>Add documents</strong>
-      <span>PDF, Word or text, up to 10 MB each. You can also drop files anywhere on the page.</span>
+      <span>PDF, Word or text, up to 10 MB each. Please don’t add private files. You can also drop files anywhere on the page.</span>
     </label>
     <div id="upload" hidden>
       <div id="upload-name"></div>
@@ -693,7 +712,7 @@ async function request(path, options = {}) {
   try {
     res = await fetch(path, { ...options, headers });
   } catch (err) {
-    throw new Error("Cannot reach the server. Check that it is running.");
+    throw new Error("Cannot reach the server. If the site was idle it may still be waking up, so wait a minute and try again.");
   }
   if (res.status === 401 && token) {
     logout(true);
@@ -704,8 +723,10 @@ async function request(path, options = {}) {
     if (typeof data.detail === "string") throw new Error(data.detail);
     if (Array.isArray(data.detail)) throw new Error("Please check the details you entered.");
     throw new Error(res.status >= 500
-      ? "The server hit an error. Check the server window for details."
-      : "Request failed (" + res.status + ").");
+      ? "Something went wrong on our side. Please try again in a moment."
+      : res.status === 429
+        ? "Too many requests. Please wait a moment and try again."
+        : "Request failed (" + res.status + ").");
   }
   return data;
 }
@@ -727,6 +748,7 @@ function updateShift() {
 function showScreen() {
   const loggedIn = !!token;
   $("auth").hidden = loggedIn;
+  $("veil").hidden = loggedIn;
   $("app").hidden = !loggedIn;
   document.body.classList.remove("lib-open");
   if (loggedIn) loadDocuments();

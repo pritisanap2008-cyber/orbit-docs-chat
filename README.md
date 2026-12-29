@@ -78,6 +78,8 @@ All settings are environment variables. For local use they go in `backend/.env`.
 | `ALLOW_SIGNUP` | No (`true`) | Set to `false` to close sign-ups. |
 | `CHAT_LIMIT_PER_MIN` | No (`20`) | Questions per user per minute. |
 | `UPLOAD_LIMIT_PER_MIN` | No (`10`) | Uploads per user per minute. |
+| `GLOBAL_CHAT_LIMIT_PER_MIN` | No (`12`) | Questions per minute for the whole site. Protects the free AI limits. |
+| `GLOBAL_UPLOAD_LIMIT_PER_MIN` | No (`10`) | Uploads per minute for the whole site. |
 
 ## Project layout
 

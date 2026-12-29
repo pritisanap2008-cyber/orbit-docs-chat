@@ -89,6 +89,10 @@ The model name is the `MODEL` line at the top of `backend/app/llm.py`. If Groq a
 | `Cannot reach Supabase` | Wrong URL, or the project is paused | Check `SUPABASE_URL` and open the project in the dashboard. |
 | `Supabase error 401` | Wrong key | Use the secret key (`sb_secret_...`), not the publishable key. |
 | "Too many failed attempts" | 5 wrong passwords | Wait 5 minutes. |
+| "Too many accounts were created from this connection" or "Too many sign-in attempts" | The per-visitor limit | Wait the time shown. |
+| "Orbit is very busy right now" or "Sign-ups are very busy right now" | An overall cap was reached | Wait a minute. To allow more, raise `GLOBAL_CHAT_LIMIT_PER_MIN` or `GLOBAL_UPLOAD_LIMIT_PER_MIN`, but keep them below the free Groq and Google limits. |
+| "The free AI service is at its limit right now" | A free Google or Groq limit was hit | Wait a few minutes. The real error is in the server log. |
+| "A service Orbit depends on is not responding" | Zilliz, Supabase, Google or Groq failed | Check the server log for the real message, and check each dashboard. |
 | "No documents have been uploaded yet." | This account has no documents | Upload one. Documents belong to the account that uploaded them. |
 | "I could not find this in the uploaded documents." | The documents do not contain the answer, or the PDF is a scan | Check the source text. Scanned PDFs are not supported. |
 
